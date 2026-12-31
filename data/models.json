@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T16:09:27Z",
+  "updated_at": "2026-12-31T23:13:27Z",
   "count": 480,
   "paid_count": 462,
   "free_count": 18,
@@ -3886,8 +3886,8 @@
       "name": "Amazon Ergo (batch)",
       "short_name": "Amazon Ergo (batch)",
       "context_length": 1048576,
-      "input_per_1m": 0.468,
-      "output_per_1m": 1.403,
+      "input_per_1m": 0.44,
+      "output_per_1m": 1.317,
       "is_free": false,
       "description": "Amazon Ergo is an open-weight agentic reasoning model built for enterprise agent and software development work. It is a mixture-of-experts transformer with 1.1T total and 55B active parameters. The weights..."
     },
