@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-12-31T15:07:13Z",
-  "count": 479,
-  "paid_count": 461,
+  "updated_at": "2026-12-31T16:09:27Z",
+  "count": 480,
+  "paid_count": 462,
   "free_count": 18,
   "models": [
     {
@@ -5647,6 +5647,19 @@
       "description": "GLM-5.4 is Z.ai's first flagship model with native vision capabilities, featuring Z.ai's first Loop Transformer architecture with enhanced reasoning and generalized coding capabilities."
     },
     {
+      "id": "z-ai/glm-5.4:tee",
+      "slug": "z-ai-glm-5-4-tee",
+      "provider_slug": "z-ai",
+      "provider": "Z Ai",
+      "name": "Z.ai: GLM 5.4 (TEE)",
+      "short_name": "GLM 5.4 (TEE)",
+      "context_length": 262144,
+      "input_per_1m": 1.4,
+      "output_per_1m": 4.4,
+      "is_free": false,
+      "description": "GLM-5.4 is Z.ai's first flagship model with native vision capabilities, featuring Z.ai's first Loop Transformer architecture with enhanced reasoning and generalized coding capabilities."
+    },
+    {
       "id": "z-ai/glm-5v-turbo",
       "slug": "z-ai-glm-5v-turbo",
       "provider_slug": "z-ai",
@@ -5991,9 +6004,9 @@
       "provider": "~Z Ai",
       "name": "Z.ai: GLM Latest (TEE)",
       "short_name": "GLM Latest (TEE)",
-      "context_length": 1048576,
-      "input_per_1m": 1.8,
-      "output_per_1m": 5.75,
+      "context_length": 262144,
+      "input_per_1m": 1.4,
+      "output_per_1m": 4.4,
       "is_free": false,
       "description": "This model always redirects to the latest GLM model from Z.ai."
     },
