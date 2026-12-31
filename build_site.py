@@ -1,0 +1,589 @@
+import html
+import json
+import os
+import shutil
+from collections import defaultdict
+from datetime import datetime, timezone
+
+SITE_NAME = "AI Cost Hub"
+SITE_URL = os.environ.get("SITE_URL", "https://ai-cost-hub.pages.dev").rstrip("/")
+ADSENSE_ID = os.environ.get("ADSENSE_ID", "").strip()
+DIST = "dist"
+
+
+def esc(s):
+    return html.escape(str(s or ""), quote=True)
+
+
+def fmt_usd(v):
+    if v == 0:
+        return "$0"
+    if v < 0.01:
+        return "$" + f"{v:.6f}".rstrip("0").rstrip(".")
+    return "$" + f"{v:.4f}".rstrip("0").rstrip(".")
+
+
+def fmt_ctx(n):
+    if not n:
+        return "N/A"
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.2f}M".rstrip("0").rstrip(".") + "M" if False else f"{n / 1_000_000:.1f}M"
+    if n >= 1_000:
+        return f"{round(n / 1000):,}K"
+    return f"{n:,}"
+
+
+def write_file(rel_path, content):
+    full = os.path.join(DIST, rel_path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
+def json_ld_tag(obj):
+    raw = json.dumps(obj, ensure_ascii=True).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{raw}</script>'
+
+
+def layout(title, desc, canonical_path, body, updated_date, ld_json=""):
+    canon = f"{SITE_URL}{canonical_path}"
+    ads_head = ""
+    if ADSENSE_ID:
+        ads_head = (
+            f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={esc(ADSENSE_ID)}" '
+            'crossorigin="anonymous"></script>'
+        )
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{esc(title)}</title>
+  <meta name="description" content="{esc(desc)}">
+  <link rel="canonical" href="{esc(canon)}">
+  <meta property="og:title" content="{esc(title)}">
+  <meta property="og:description" content="{esc(desc)}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{esc(canon)}">
+  <link rel="stylesheet" href="/assets/style.css">
+  {ads_head}
+  {ld_json}
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="/">AI<span>Cost</span>Hub</a>
+      <nav class="nav-links">
+        <a href="/">Calculator</a>
+        <a href="/#pricing-table">All Models</a>
+        <a href="/#comparisons">Compare</a>
+        <a href="/about/">About</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    {body}
+  </main>
+  <footer>
+    <div class="wrap">
+      <strong>{SITE_NAME}</strong> &middot; Automated daily LLM API pricing tracker &amp; token cost calculator.
+      Data refreshed {esc(updated_date)} UTC.
+      <div style="margin-top:6px;">
+        <a href="/">Home</a> &middot; <a href="/about/">About &amp; Methodology</a> &middot; <a href="/privacy/">Privacy Policy</a>
+      </div>
+    </div>
+  </footer>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
+"""
+
+
+def presets_html():
+    return """<div class="presets">
+      <button type="button" class="preset-btn" data-preset="800,300,100">Small App (100 req/day)</button>
+      <button type="button" class="preset-btn" data-preset="2000,600,1000">SaaS Chatbot (1K req/day)</button>
+      <button type="button" class="preset-btn" data-preset="8000,1500,5000">RAG / Agent (5K req/day)</button>
+      <button type="button" class="preset-btn" data-preset="30000,2000,200">Long Doc Summary (200 req/day)</button>
+    </div>"""
+
+
+def calc_outputs_html():
+    return """<div class="grid-4" style="margin-top:16px;">
+      <div class="stat"><div class="k">Per Request</div><div class="v" data-out-req>$0.00</div></div>
+      <div class="stat"><div class="k">Daily Cost</div><div class="v" data-out-day>$0.00</div></div>
+      <div class="stat highlight"><div class="k">Monthly (30d)</div><div class="v" data-out-month>$0.00</div></div>
+      <div class="stat"><div class="k">Yearly (365d)</div><div class="v" data-out-year>$0.00</div></div>
+    </div>"""
+
+
+def pick_compare_pairs(models, max_pairs=60):
+    top_provs = ["openai", "anthropic", "google", "deepseek", "x-ai", "meta-llama", "mistralai", "qwen"]
+    skip_words = ("batch", "audio", "image", "embed", "guard", "moderation", "free", "online")
+    picked = []
+    per_prov = defaultdict(int)
+    for p in top_provs:
+        for m in models:
+            if m["provider_slug"] != p or m["is_free"]:
+                continue
+            if m["input_per_1m"] <= 0 or m["output_per_1m"] <= 0:
+                continue
+            if any(w in m["slug"] for w in skip_words):
+                continue
+            if m["context_length"] < 32000:
+                continue
+            picked.append(m)
+            per_prov[p] += 1
+            if per_prov[p] >= 2:
+                break
+
+    pairs = []
+    for i in range(len(picked)):
+        for j in range(i + 1, len(picked)):
+            a, b = picked[i], picked[j]
+            if a["provider_slug"] == b["provider_slug"]:
+                continue
+            pairs.append((a, b))
+            if len(pairs) >= max_pairs:
+                return pairs
+    return pairs
+
+
+def build():
+    with open(os.path.join("data", "models.json"), "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    models = data["models"]
+    updated_at = data["updated_at"]
+    updated_date = updated_at[:10]
+
+    if os.path.exists(DIST):
+        shutil.rmtree(DIST)
+    os.makedirs(os.path.join(DIST, "assets"), exist_ok=True)
+    shutil.copyfile(os.path.join("templates", "style.css"), os.path.join(DIST, "assets", "style.css"))
+    shutil.copyfile(os.path.join("templates", "app.js"), os.path.join(DIST, "assets", "app.js"))
+
+    by_provider = defaultdict(list)
+    for m in models:
+        by_provider[m["provider_slug"]].append(m)
+
+    pairs = pick_compare_pairs(models, max_pairs=60)
+    model_pairs = defaultdict(list)
+    for a, b in pairs:
+        slug_cmp = f"{a['slug']}-vs-{b['slug']}"
+        model_pairs[a["slug"]].append((slug_cmp, a, b))
+        model_pairs[b["slug"]].append((slug_cmp, a, b))
+
+    urls = []
+
+    # 1) Home page
+    options_html = "\n".join(
+        f'<option value="{esc(m["slug"])}" data-in="{m["input_per_1m"]}" data-out="{m["output_per_1m"]}">'
+        f'{esc(m["name"])} ({fmt_usd(m["input_per_1m"])} / {fmt_usd(m["output_per_1m"])} per 1M)</option>'
+        for m in models
+    )
+    prov_options = "\n".join(
+        f'<option value="{esc(ps)}">{esc(ms[0]["provider"])} ({len(ms)})</option>'
+        for ps, ms in sorted(by_provider.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    )
+    rows_html = []
+    for idx, m in enumerate(models):
+        in_str = '<span class="badge-free">Free</span>' if m["is_free"] else fmt_usd(m["input_per_1m"])
+        out_str = '<span class="badge-free">Free</span>' if m["is_free"] else fmt_usd(m["output_per_1m"])
+        search_key = f"{m['name']} {m['id']} {m['provider']}".lower()
+        rows_html.append(
+            f'<tr data-rank="{idx}" data-search="{esc(search_key)}" data-provider="{esc(m["provider_slug"])}" '
+            f'data-free="{"1" if m["is_free"] else "0"}" data-in="{m["input_per_1m"]}" '
+            f'data-out="{m["output_per_1m"]}" data-ctx="{m["context_length"]}">'
+            f'<td><a href="/models/{esc(m["slug"])}/"><strong>{esc(m["short_name"])}</strong></a>'
+            f'<div style="font-size:0.78rem;color:#64748b;">{esc(m["provider"])}</div></td>'
+            f'<td class="num">{in_str}</td>'
+            f'<td class="num">{out_str}</td>'
+            f'<td class="num">{fmt_ctx(m["context_length"])}</td>'
+            f'<td><a href="/models/{esc(m["slug"])}/">Calculate &rarr;</a></td>'
+            f'</tr>'
+        )
+
+    cmp_cards = "\n".join(
+        f'<a class="link-card" href="/compare/{esc(a["slug"])}-vs-{esc(b["slug"])}/">'
+        f'<strong>{esc(a["short_name"])} vs {esc(b["short_name"])}</strong>'
+        f'<small>{esc(a["provider"])} vs {esc(b["provider"])}</small></a>'
+        for a, b in pairs[:18]
+    )
+    prov_cards = "\n".join(
+        f'<a class="link-card" href="/providers/{esc(ps)}/">'
+        f'<strong>{esc(ms[0]["provider"])}</strong>'
+        f'<small>{len(ms)} models tracked</small></a>'
+        for ps, ms in sorted(by_provider.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:16]
+    )
+
+    home_body = f"""
+    <h1>AI &amp; LLM API Cost Calculator ({updated_date[:4]})</h1>
+    <p class="sub">Estimate daily, monthly, and yearly token costs across <strong>{len(models)} live AI models</strong> from OpenAI, Anthropic, Google, DeepSeek, Meta, and more. Pricing updated automatically every day.</p>
+    <div class="meta-bar">
+      <span class="pill good">Updated {esc(updated_date)}</span>
+      <span class="pill">{data['paid_count']} Paid Models</span>
+      <span class="pill">{data['free_count']} Free Models</span>
+      <span class="pill">{len(pairs)} Comparisons</span>
+    </div>
+
+    <section class="card" data-calc="single">
+      <h2 style="margin-top:0;">Quick API Cost Estimator</h2>
+      {presets_html()}
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div>
+          <label for="home-model">Select AI Model</label>
+          <select id="home-model" data-model-select>{options_html}</select>
+        </div>
+        <div>
+          <label for="home-req">Requests per Day</label>
+          <input id="home-req" type="number" min="0" value="1000" data-req-day>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label for="home-in">Avg Input Tokens / Request</label>
+          <input id="home-in" type="number" min="0" value="2000" data-in-tok>
+        </div>
+        <div>
+          <label for="home-out">Avg Output Tokens / Request</label>
+          <input id="home-out" type="number" min="0" value="600" data-out-tok>
+        </div>
+      </div>
+      {calc_outputs_html()}
+    </section>
+
+    <div class="ad-slot"></div>
+
+    <section class="card" id="pricing-table">
+      <h2 style="margin-top:0;">All LLM API Pricing Table (<span id="visible-count">{len(models)}</span> models)</h2>
+      <div class="table-controls">
+        <input id="filter-search" type="search" placeholder="Search model or provider (e.g. gpt-4.1, claude, gemini, deepseek)...">
+        <select id="filter-provider">
+          <option value="">All Providers</option>
+          <option value="__free__">Free Models Only</option>
+          {prov_options}
+        </select>
+        <select id="filter-sort">
+          <option value="default">Sort: Featured</option>
+          <option value="in_asc">Input Price: Low to High</option>
+          <option value="out_asc">Output Price: Low to High</option>
+          <option value="ctx_desc">Context Window: Largest</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table id="models-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th class="num">Input / 1M</th>
+              <th class="num">Output / 1M</th>
+              <th class="num">Context</th>
+              <th>Calculator</th>
+            </tr>
+          </thead>
+          <tbody>
+            {"".join(rows_html)}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="comparisons">
+      <h2>Popular Model Cost Comparisons</h2>
+      <div class="link-grid">{cmp_cards}</div>
+    </section>
+
+    <section>
+      <h2>Browse by AI Provider</h2>
+      <div class="link-grid">{prov_cards}</div>
+    </section>
+    """
+    home_ld = json_ld_tag({
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": SITE_NAME,
+        "url": SITE_URL + "/",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "All",
+        "description": f"Live LLM API pricing table and token cost calculator covering {len(models)} AI models.",
+    })
+    write_file(
+        "index.html",
+        layout(
+            f"AI & LLM API Cost Calculator — {len(models)} Models Compared ({updated_date[:4]})",
+            f"Compare live API token pricing and calculate monthly costs across {len(models)} AI models from OpenAI, Anthropic, Google, DeepSeek, and more.",
+            "/",
+            home_body,
+            updated_date,
+            home_ld,
+        ),
+    )
+    urls.append(("/", "1.0"))
+
+    # Pre-sort paid models by blended cost for cheaper alternatives
+    paid_sorted = sorted(
+        [m for m in models if not m["is_free"] and (m["input_per_1m"] + m["output_per_1m"]) > 0],
+        key=lambda x: x["input_per_1m"] + 3 * x["output_per_1m"],
+    )
+
+    # 2) Individual model pages (479 pages)
+    for m in models:
+        slug = m["slug"]
+        in_p = m["input_per_1m"]
+        out_p = m["output_per_1m"]
+        blended = in_p + 3 * out_p
+
+        # Token volume table (assuming 75% input / 25% output)
+        vol_rows = []
+        for label, tot in [("100K tokens", 100_000), ("1M tokens", 1_000_000), ("10M tokens", 10_000_000), ("100M tokens", 100_000_000)]:
+            c_in = (tot * 0.75 / 1_000_000) * in_p
+            c_out = (tot * 0.25 / 1_000_000) * out_p
+            vol_rows.append(
+                f"<tr><td>{label}</td><td class='num'>{fmt_usd(c_in)}</td>"
+                f"<td class='num'>{fmt_usd(c_out)}</td><td class='num'><strong>{fmt_usd(c_in + c_out)}</strong></td></tr>"
+            )
+
+        # Related / cheaper alternatives
+        alts = [x for x in paid_sorted if x["slug"] != slug and (x["input_per_1m"] + 3 * x["output_per_1m"]) <= blended]
+        if len(alts) < 6:
+            alts = [x for x in paid_sorted if x["slug"] != slug][:6]
+        else:
+            alts = alts[-6:]
+
+        alt_cards = "\n".join(
+            f'<a class="link-card" href="/models/{esc(x["slug"])}/">'
+            f'<strong>{esc(x["short_name"])}</strong>'
+            f'<small>{esc(x["provider"])} &middot; {fmt_usd(x["input_per_1m"])} / {fmt_usd(x["output_per_1m"])} per 1M</small></a>'
+            for x in alts
+        )
+
+        cmp_section = ""
+        if model_pairs.get(slug):
+            links = "\n".join(
+                f'<a class="link-card" href="/compare/{esc(cs)}/">'
+                f'<strong>{esc(a["short_name"])} vs {esc(b["short_name"])}</strong>'
+                f'<small>Side-by-side monthly cost calculator</small></a>'
+                for cs, a, b in model_pairs[slug][:6]
+            )
+            cmp_section = f"<section><h2>Compare {esc(m['short_name'])}</h2><div class='link-grid'>{links}</div></section>"
+
+        desc_p = f"<p class='sub'>{esc(m['description'])}</p>" if m["description"] else ""
+        price_summary = "Free tier ($0 / 1M tokens)" if m["is_free"] else f"{fmt_usd(in_p)} input / {fmt_usd(out_p)} output per 1M tokens"
+
+        body = f"""
+        <div class="breadcrumb"><a href="/">Home</a> / <a href="/providers/{esc(m['provider_slug'])}/">{esc(m['provider'])}</a> / {esc(m['short_name'])}</div>
+        <h1>{esc(m['name'])} API Pricing &amp; Cost Calculator</h1>
+        {desc_p}
+        <div class="meta-bar">
+          <span class="pill good">Input: {fmt_usd(in_p)} / 1M</span>
+          <span class="pill">Output: {fmt_usd(out_p)} / 1M</span>
+          <span class="pill">Context: {fmt_ctx(m['context_length'])} tokens</span>
+          <span class="pill">Model ID: {esc(m['id'])}</span>
+        </div>
+
+        <section class="card" data-calc="single" data-in="{in_p}" data-out="{out_p}">
+          <h2 style="margin-top:0;">Calculate {esc(m['short_name'])} API Cost</h2>
+          {presets_html()}
+          <div class="grid-3">
+            <div>
+              <label for="m-in">Input Tokens / Request</label>
+              <input id="m-in" type="number" min="0" value="2000" data-in-tok>
+            </div>
+            <div>
+              <label for="m-out">Output Tokens / Request</label>
+              <input id="m-out" type="number" min="0" value="600" data-out-tok>
+            </div>
+            <div>
+              <label for="m-req">Requests / Day</label>
+              <input id="m-req" type="number" min="0" value="1000" data-req-day>
+            </div>
+          </div>
+          {calc_outputs_html()}
+        </section>
+
+        <div class="ad-slot"></div>
+
+        <section class="card">
+          <h2 style="margin-top:0;">Estimated Cost by Token Volume (75% Input / 25% Output)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Total Monthly Volume</th><th class="num">Input Cost</th><th class="num">Output Cost</th><th class="num">Estimated Total</th></tr>
+              </thead>
+              <tbody>{"".join(vol_rows)}</tbody>
+            </table>
+          </div>
+        </section>
+
+        {cmp_section}
+
+        <section>
+          <h2>Cheaper &amp; Comparable Alternatives</h2>
+          <div class="link-grid">{alt_cards}</div>
+        </section>
+        """
+        ld = json_ld_tag({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": [
+                {
+                    "@type": "Question",
+                    "name": f"How much does {m['name']} API cost?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": f"{m['name']} costs {price_summary} with a {fmt_ctx(m['context_length'])} context window as of {updated_date}.",
+                    },
+                }
+            ],
+        })
+        path = f"/models/{slug}/"
+        write_file(
+            f"models/{slug}/index.html",
+            layout(
+                f"{m['name']} API Pricing & Cost Calculator ({updated_date[:4]})",
+                f"{m['name']} API costs {price_summary}. Use our free interactive calculator to estimate daily and monthly token spend.",
+                path,
+                body,
+                updated_date,
+                ld,
+            ),
+        )
+        urls.append((path, "0.8"))
+
+    # 3) Provider hub pages
+    for ps, ms in by_provider.items():
+        pname = ms[0]["provider"]
+        p_rows = "\n".join(
+            f'<tr><td><a href="/models/{esc(m["slug"])}/"><strong>{esc(m["short_name"])}</strong></a></td>'
+            f'<td class="num">{fmt_usd(m["input_per_1m"])}</td>'
+            f'<td class="num">{fmt_usd(m["output_per_1m"])}</td>'
+            f'<td class="num">{fmt_ctx(m["context_length"])}</td></tr>'
+            for m in ms
+        )
+        p_body = f"""
+        <div class="breadcrumb"><a href="/">Home</a> / {esc(pname)}</div>
+        <h1>{esc(pname)} API Pricing &amp; Models ({len(ms)} Tracked)</h1>
+        <p class="sub">Complete list of {esc(pname)} models with live input/output token pricing per 1 million tokens, updated {esc(updated_date)}.</p>
+        <section class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Model</th><th class="num">Input / 1M</th><th class="num">Output / 1M</th><th class="num">Context</th></tr></thead>
+              <tbody>{p_rows}</tbody>
+            </table>
+          </div>
+        </section>
+        """
+        path = f"/providers/{ps}/"
+        write_file(
+            f"providers/{ps}/index.html",
+            layout(
+                f"{pname} API Pricing — All {len(ms)} Models ({updated_date[:4]})",
+                f"Compare live API token costs across all {len(ms)} {pname} AI models. Updated daily.",
+                path,
+                p_body,
+                updated_date,
+            ),
+        )
+        urls.append((path, "0.7"))
+
+    # 4) Side-by-side comparison pages
+    for a, b in pairs:
+        cs = f"{a['slug']}-vs-{b['slug']}"
+        c_body = f"""
+        <div class="breadcrumb"><a href="/">Home</a> / <a href="/#comparisons">Compare</a> / {esc(a['short_name'])} vs {esc(b['short_name'])}</div>
+        <h1>{esc(a['short_name'])} vs {esc(b['short_name'])} API Cost Comparison</h1>
+        <p class="sub">Compare live token pricing, context windows, and projected monthly API spend between {esc(a['name'])} and {esc(b['name'])}.</p>
+
+        <section class="card" data-calc="compare"
+          data-a-in="{a['input_per_1m']}" data-a-out="{a['output_per_1m']}" data-a-name="{esc(a['short_name'])}"
+          data-b-in="{b['input_per_1m']}" data-b-out="{b['output_per_1m']}" data-b-name="{esc(b['short_name'])}">
+          <h2 style="margin-top:0;">Monthly Cost Difference Calculator</h2>
+          {presets_html()}
+          <div class="grid-3">
+            <div><label>Input Tokens / Request</label><input type="number" min="0" value="2000" data-in-tok></div>
+            <div><label>Output Tokens / Request</label><input type="number" min="0" value="600" data-out-tok></div>
+            <div><label>Requests / Day</label><input type="number" min="0" value="1000" data-req-day></div>
+          </div>
+          <div class="grid-3" style="margin-top:16px;">
+            <div class="stat"><div class="k">{esc(a['short_name'])} / Month</div><div class="v" data-a-month>$0.00</div></div>
+            <div class="stat"><div class="k">{esc(b['short_name'])} / Month</div><div class="v" data-b-month>$0.00</div></div>
+            <div class="stat highlight"><div class="k">Cost Winner</div><div class="v" style="font-size:1.05rem;" data-verdict>-</div></div>
+          </div>
+        </section>
+
+        <div class="ad-slot"></div>
+
+        <section class="card">
+          <h2 style="margin-top:0;">Pricing &amp; Spec Breakdown</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Metric</th><th>{esc(a['name'])}</th><th>{esc(b['name'])}</th></tr></thead>
+              <tbody>
+                <tr><td>Provider</td><td><a href="/providers/{esc(a['provider_slug'])}/">{esc(a['provider'])}</a></td><td><a href="/providers/{esc(b['provider_slug'])}/">{esc(b['provider'])}</a></td></tr>
+                <tr><td>Input / 1M Tokens</td><td>{fmt_usd(a['input_per_1m'])}</td><td>{fmt_usd(b['input_per_1m'])}</td></tr>
+                <tr><td>Output / 1M Tokens</td><td>{fmt_usd(a['output_per_1m'])}</td><td>{fmt_usd(b['output_per_1m'])}</td></tr>
+                <tr><td>Context Window</td><td>{fmt_ctx(a['context_length'])}</td><td>{fmt_ctx(b['context_length'])}</td></tr>
+                <tr><td>Dedicated Calculator</td><td><a href="/models/{esc(a['slug'])}/">Open calculator &rarr;</a></td><td><a href="/models/{esc(b['slug'])}/">Open calculator &rarr;</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        """
+        path = f"/compare/{cs}/"
+        write_file(
+            f"compare/{cs}/index.html",
+            layout(
+                f"{a['short_name']} vs {b['short_name']} API Pricing & Cost Calculator",
+                f"Side-by-side API token cost comparison between {a['name']} and {b['name']}. Calculate monthly savings instantly.",
+                path,
+                c_body,
+                updated_date,
+            ),
+        )
+        urls.append((path, "0.75"))
+
+    # 5) About & Privacy pages (required for AdSense approval)
+    about_body = f"""
+    <h1>About {SITE_NAME}</h1>
+    <div class="card">
+      <p>{SITE_NAME} is an automated, independent reference tool designed for developers, founders, and AI engineers to estimate and compare Large Language Model (LLM) API token costs.</p>
+      <h2>Methodology</h2>
+      <p>Model pricing and context window specifications are synchronized automatically every 24 hours from publicly available model catalog endpoints. All cost projections use the standard formula: <code>(Input Tokens / 1,000,000 &times; Input Rate) + (Output Tokens / 1,000,000 &times; Output Rate)</code>.</p>
+      <p>Actual provider invoices may vary due to prompt caching discounts, batch API pricing, regional tiers, or recent rate changes. Always verify mission-critical budgets with official provider billing dashboards.</p>
+    </div>
+    """
+    write_file("about/index.html", layout(f"About {SITE_NAME}", f"Methodology and data sources behind {SITE_NAME}.", "/about/", about_body, updated_date))
+    urls.append(("/about/", "0.4"))
+
+    privacy_body = f"""
+    <h1>Privacy Policy</h1>
+    <div class="card">
+      <p>Last updated: {esc(updated_date)}</p>
+      <p>{SITE_NAME} performs all API cost calculations locally in your web browser. We do not collect, store, or transmit the numbers or prompts you enter into the calculators.</p>
+      <h2>Advertising &amp; Analytics</h2>
+      <p>This site may display third-party advertisements (such as Google AdSense) and use aggregated, privacy-friendly traffic analytics. Third-party ad networks may use cookies to serve ads based on prior visits to this or other websites. Users can opt out of personalized advertising through Google Ads Settings.</p>
+    </div>
+    """
+    write_file("privacy/index.html", layout(f"Privacy Policy — {SITE_NAME}", f"Privacy policy for {SITE_NAME}.", "/privacy/", privacy_body, updated_date))
+    urls.append(("/privacy/", "0.3"))
+
+    # 6) sitemap.xml & robots.txt
+    sm_items = "\n".join(
+        f"  <url><loc>{esc(SITE_URL + path)}</loc><lastmod>{updated_date}</lastmod><priority>{prio}</priority></url>"
+        for path, prio in urls
+    )
+    write_file(
+        "sitemap.xml",
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{sm_items}\n</urlset>\n",
+    )
+    write_file("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+    print(f"BUILD OK! Generated {len(urls)} pages in '{DIST}/'")
+    print(f"  - Models: {len(models)} | Providers: {len(by_provider)} | Comparisons: {len(pairs)}")
+
+
+if __name__ == "__main__":
+    build()
