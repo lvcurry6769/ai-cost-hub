@@ -1,9 +1,8 @@
-import html
+﻿import html
 import json
 import os
 import shutil
 from collections import defaultdict
-from datetime import datetime, timezone
 
 SITE_NAME = "AI Cost Hub"
 SITE_URL = os.environ.get("SITE_URL", "https://ai-cost-hub.aicost-dev.workers.dev").rstrip("/")
@@ -27,7 +26,7 @@ def fmt_ctx(n):
     if not n:
         return "N/A"
     if n >= 1_000_000:
-        return f"{n / 1_000_000:.2f}M".rstrip("0").rstrip(".") + "M" if False else f"{n / 1_000_000:.1f}M"
+        return f"{n / 1_000_000:.2f}".rstrip("0").rstrip(".") + "M"
     if n >= 1_000:
         return f"{round(n / 1000):,}K"
     return f"{n:,}"
@@ -45,7 +44,23 @@ def json_ld_tag(obj):
     return f'<script type="application/ld+json">{raw}</script>'
 
 
-def layout(title, desc, canonical_path, body, updated_date, ld_json=""):
+def breadcrumb_ld(items):
+    return json_ld_tag({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": i + 1,
+                "name": name,
+                "item": f"{SITE_URL}{path}",
+            }
+            for i, (name, path) in enumerate(items)
+        ],
+    })
+
+
+def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_head=""):
     canon = f"{SITE_URL}{canonical_path}"
     ads_head = ""
     if ADSENSE_ID:
@@ -62,10 +77,15 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json=""):
   <title>{esc(title)}</title>
   <meta name="description" content="{esc(desc)}">
   <link rel="canonical" href="{esc(canon)}">
+  <meta property="og:site_name" content="{esc(SITE_NAME)}">
   <meta property="og:title" content="{esc(title)}">
   <meta property="og:description" content="{esc(desc)}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="{esc(canon)}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{esc(title)}">
+  <meta name="twitter:description" content="{esc(desc)}">
+  {extra_head}
   <link rel="stylesheet" href="/assets/style.css">
   {ads_head}
   {ld_json}
@@ -90,7 +110,7 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json=""):
       <strong>{SITE_NAME}</strong> &middot; Automated daily LLM API pricing tracker &amp; token cost calculator.
       Data refreshed {esc(updated_date)} UTC.
       <div style="margin-top:6px;">
-        <a href="/">Home</a> &middot; <a href="/about/">About &amp; Methodology</a> &middot; <a href="/privacy/">Privacy Policy</a>
+        <a href="/">Home</a> &middot; <a href="/about/">About &amp; Methodology</a> &middot; <a href="/privacy/">Privacy Policy</a> &middot; <a href="/llms.txt">llms.txt</a>
       </div>
     </div>
   </footer>
@@ -157,6 +177,7 @@ def build():
     models = data["models"]
     updated_at = data["updated_at"]
     updated_date = updated_at[:10]
+    ad_slot = '<div class="ad-slot"></div>' if ADSENSE_ID else ""
 
     if os.path.exists(DIST):
         shutil.rmtree(DIST)
@@ -254,7 +275,7 @@ def build():
       {calc_outputs_html()}
     </section>
 
-    <div class="ad-slot"></div>
+    {ad_slot}
 
     <section class="card" id="pricing-table">
       <h2 style="margin-top:0;">All LLM API Pricing Table (<span id="visible-count">{len(models)}</span> models)</h2>
@@ -299,16 +320,58 @@ def build():
       <h2>Browse by AI Provider</h2>
       <div class="link-grid">{prov_cards}</div>
     </section>
+
+    <section class="card" id="faq">
+      <h2 style="margin-top:0;">How LLM API Token Pricing Works (FAQ)</h2>
+      <h3>How do I calculate monthly AI API costs?</h3>
+      <p>Most LLM APIs bill separately for input (prompt) tokens and output (completion) tokens per 1 million tokens. Monthly cost is <code>((Input Tokens &times; Input Rate + Output Tokens &times; Output Rate) / 1,000,000) &times; Requests per Day &times; 30</code>.</p>
+      <h3>Roughly how many words is 1 million tokens?</h3>
+      <p>In English, 1 token is roughly 0.75 words (about 4 characters), so 1 million tokens equals approximately 750,000 words. Code, JSON, and non-English scripts generally use more tokens per word.</p>
+      <h3>How often are model prices updated on {SITE_NAME}?</h3>
+      <p>Our automated pipeline refreshes pricing and context window specifications across all {len(models)} tracked models every 24 hours. Last refresh: {esc(updated_date)} UTC.</p>
+    </section>
     """
-    home_ld = json_ld_tag({
-        "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": SITE_NAME,
-        "url": SITE_URL + "/",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "All",
-        "description": f"Live LLM API pricing table and token cost calculator covering {len(models)} AI models.",
-    })
+    home_ld = "\n  ".join([
+        json_ld_tag({
+            "@context": "https://schema.org",
+            "@type": "WebApplication",
+            "name": SITE_NAME,
+            "url": SITE_URL + "/",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "All",
+            "description": f"Live LLM API pricing table and token cost calculator covering {len(models)} AI models.",
+        }),
+        json_ld_tag({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": [
+                {
+                    "@type": "Question",
+                    "name": "How do I calculate monthly LLM API costs?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "Multiply daily input and output tokens by their respective per-1M token rates, divide by 1,000,000, and multiply by 30 days.",
+                    },
+                },
+                {
+                    "@type": "Question",
+                    "name": "How many words is 1 million tokens?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": "In English text, 1 million tokens is approximately 750,000 words, or about 4 characters per token.",
+                    },
+                },
+                {
+                    "@type": "Question",
+                    "name": f"How often are AI model prices updated on {SITE_NAME}?",
+                    "acceptedAnswer": {
+                        "@type": "Answer",
+                        "text": f"Pricing across all {len(models)} tracked models is refreshed automatically every 24 hours.",
+                    },
+                },
+            ],
+        }),
+    ])
     write_file(
         "index.html",
         layout(
@@ -328,14 +391,14 @@ def build():
         key=lambda x: x["input_per_1m"] + 3 * x["output_per_1m"],
     )
 
-    # 2) Individual model pages (479 pages)
+    # 2) Individual model pages
     for m in models:
         slug = m["slug"]
         in_p = m["input_per_1m"]
         out_p = m["output_per_1m"]
         blended = in_p + 3 * out_p
+        est_1m = 0.75 * in_p + 0.25 * out_p
 
-        # Token volume table (assuming 75% input / 25% output)
         vol_rows = []
         for label, tot in [("100K tokens", 100_000), ("1M tokens", 1_000_000), ("10M tokens", 10_000_000), ("100M tokens", 100_000_000)]:
             c_in = (tot * 0.75 / 1_000_000) * in_p
@@ -345,7 +408,6 @@ def build():
                 f"<td class='num'>{fmt_usd(c_out)}</td><td class='num'><strong>{fmt_usd(c_in + c_out)}</strong></td></tr>"
             )
 
-        # Related / cheaper alternatives
         alts = [x for x in paid_sorted if x["slug"] != slug and (x["input_per_1m"] + 3 * x["output_per_1m"]) <= blended]
         if len(alts) < 6:
             alts = [x for x in paid_sorted if x["slug"] != slug][:6]
@@ -403,7 +465,7 @@ def build():
           {calc_outputs_html()}
         </section>
 
-        <div class="ad-slot"></div>
+        {ad_slot}
 
         <section class="card">
           <h2 style="margin-top:0;">Estimated Cost by Token Volume (75% Input / 25% Output)</h2>
@@ -424,21 +486,36 @@ def build():
           <div class="link-grid">{alt_cards}</div>
         </section>
         """
-        ld = json_ld_tag({
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            "mainEntity": [
-                {
-                    "@type": "Question",
-                    "name": f"How much does {m['name']} API cost?",
-                    "acceptedAnswer": {
-                        "@type": "Answer",
-                        "text": f"{m['name']} costs {price_summary} with a {fmt_ctx(m['context_length'])} context window as of {updated_date}.",
-                    },
-                }
-            ],
-        })
         path = f"/models/{slug}/"
+        ld = "\n  ".join([
+            breadcrumb_ld([
+                ("Home", "/"),
+                (m["provider"], f"/providers/{m['provider_slug']}/"),
+                (m["short_name"], path),
+            ]),
+            json_ld_tag({
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": f"How much does {m['name']} API cost?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": f"{m['name']} costs {price_summary} with a {fmt_ctx(m['context_length'])} context window as of {updated_date}.",
+                        },
+                    },
+                    {
+                        "@type": "Question",
+                        "name": f"How much is 1 million tokens on {m['name']}?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": f"Assuming a 75% input / 25% output mix, 1 million tokens on {m['name']} costs approximately {fmt_usd(est_1m)}.",
+                        },
+                    },
+                ],
+            }),
+        ])
         write_file(
             f"models/{slug}/index.html",
             layout(
@@ -476,6 +553,7 @@ def build():
         </section>
         """
         path = f"/providers/{ps}/"
+        p_ld = breadcrumb_ld([("Home", "/"), (pname, path)])
         write_file(
             f"providers/{ps}/index.html",
             layout(
@@ -484,6 +562,7 @@ def build():
                 path,
                 p_body,
                 updated_date,
+                p_ld,
             ),
         )
         urls.append((path, "0.7"))
@@ -491,6 +570,15 @@ def build():
     # 4) Side-by-side comparison pages
     for a, b in pairs:
         cs = f"{a['slug']}-vs-{b['slug']}"
+        a_blend = 0.75 * a["input_per_1m"] + 0.25 * a["output_per_1m"]
+        b_blend = 0.75 * b["input_per_1m"] + 0.25 * b["output_per_1m"]
+        if a_blend < b_blend:
+            cheaper_note = f"{a['short_name']} is cheaper on a 75/25 input/output mix ({fmt_usd(a_blend)} vs {fmt_usd(b_blend)} per 1M tokens)."
+        elif b_blend < a_blend:
+            cheaper_note = f"{b['short_name']} is cheaper on a 75/25 input/output mix ({fmt_usd(b_blend)} vs {fmt_usd(a_blend)} per 1M tokens)."
+        else:
+            cheaper_note = f"{a['short_name']} and {b['short_name']} have the same blended cost ({fmt_usd(a_blend)} per 1M tokens)."
+
         c_body = f"""
         <div class="breadcrumb"><a href="/">Home</a> / <a href="/#comparisons">Compare</a> / {esc(a['short_name'])} vs {esc(b['short_name'])}</div>
         <h1>{esc(a['short_name'])} vs {esc(b['short_name'])} API Cost Comparison</h1>
@@ -513,10 +601,11 @@ def build():
           </div>
         </section>
 
-        <div class="ad-slot"></div>
+        {ad_slot}
 
         <section class="card">
           <h2 style="margin-top:0;">Pricing &amp; Spec Breakdown</h2>
+          <p class="sub" style="margin-top:0;">{esc(cheaper_note)}</p>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Metric</th><th>{esc(a['name'])}</th><th>{esc(b['name'])}</th></tr></thead>
@@ -532,6 +621,26 @@ def build():
         </section>
         """
         path = f"/compare/{cs}/"
+        c_ld = "\n  ".join([
+            breadcrumb_ld([
+                ("Home", "/"),
+                (f"{a['short_name']} vs {b['short_name']}", path),
+            ]),
+            json_ld_tag({
+                "@context": "https://schema.org",
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": f"Which API is cheaper, {a['short_name']} or {b['short_name']}?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": f"{cheaper_note} {a['short_name']} is {fmt_usd(a['input_per_1m'])}/{fmt_usd(a['output_per_1m'])} per 1M input/output tokens, while {b['short_name']} is {fmt_usd(b['input_per_1m'])}/{fmt_usd(b['output_per_1m'])}.",
+                        },
+                    }
+                ],
+            }),
+        ])
         write_file(
             f"compare/{cs}/index.html",
             layout(
@@ -540,36 +649,109 @@ def build():
                 path,
                 c_body,
                 updated_date,
+                c_ld,
             ),
         )
         urls.append((path, "0.75"))
 
-    # 5) About & Privacy pages (required for AdSense approval)
+    # 5) About & Privacy pages
     about_body = f"""
     <h1>About {SITE_NAME}</h1>
     <div class="card">
-      <p>{SITE_NAME} is an automated, independent reference tool designed for developers, founders, and AI engineers to estimate and compare Large Language Model (LLM) API token costs.</p>
+      <p>{SITE_NAME} is an automated, independent, free reference tool designed for developers, founders, and AI engineers to estimate and compare Large Language Model (LLM) API token costs.</p>
       <h2>Methodology</h2>
       <p>Model pricing and context window specifications are synchronized automatically every 24 hours from publicly available model catalog endpoints. All cost projections use the standard formula: <code>(Input Tokens / 1,000,000 &times; Input Rate) + (Output Tokens / 1,000,000 &times; Output Rate)</code>.</p>
       <p>Actual provider invoices may vary due to prompt caching discounts, batch API pricing, regional tiers, or recent rate changes. Always verify mission-critical budgets with official provider billing dashboards.</p>
     </div>
     """
-    write_file("about/index.html", layout(f"About {SITE_NAME}", f"Methodology and data sources behind {SITE_NAME}.", "/about/", about_body, updated_date))
+    write_file(
+        "about/index.html",
+        layout(
+            f"About {SITE_NAME}",
+            f"Methodology and data sources behind {SITE_NAME}.",
+            "/about/",
+            about_body,
+            updated_date,
+            breadcrumb_ld([("Home", "/"), ("About", "/about/")]),
+        ),
+    )
     urls.append(("/about/", "0.4"))
+
+    if ADSENSE_ID:
+        privacy_extra = """
+      <h2>Advertising &amp; Analytics</h2>
+      <p>This site may display third-party advertisements (such as Google AdSense) and use aggregated, privacy-friendly traffic analytics. Third-party ad networks may use cookies to serve ads based on prior visits to this or other websites. Users can opt out of personalized advertising through Google Ads Settings.</p>"""
+    else:
+        privacy_extra = f"""
+      <h2>Non-Commercial &amp; No Tracking</h2>
+      <p>{SITE_NAME} is operated as a free, non-commercial informational reference tool. We do not display advertisements, run third-party ad trackers, or sell user data.</p>"""
 
     privacy_body = f"""
     <h1>Privacy Policy</h1>
     <div class="card">
       <p>Last updated: {esc(updated_date)}</p>
-      <p>{SITE_NAME} performs all API cost calculations locally in your web browser. We do not collect, store, or transmit the numbers or prompts you enter into the calculators.</p>
-      <h2>Advertising &amp; Analytics</h2>
-      <p>This site may display third-party advertisements (such as Google AdSense) and use aggregated, privacy-friendly traffic analytics. Third-party ad networks may use cookies to serve ads based on prior visits to this or other websites. Users can opt out of personalized advertising through Google Ads Settings.</p>
+      <p>{SITE_NAME} performs all API cost calculations locally in your web browser. We do not collect, store, or transmit the numbers or prompts you enter into the calculators.</p>{privacy_extra}
     </div>
     """
-    write_file("privacy/index.html", layout(f"Privacy Policy — {SITE_NAME}", f"Privacy policy for {SITE_NAME}.", "/privacy/", privacy_body, updated_date))
+    write_file(
+        "privacy/index.html",
+        layout(
+            f"Privacy Policy — {SITE_NAME}",
+            f"Privacy policy for {SITE_NAME}.",
+            "/privacy/",
+            privacy_body,
+            updated_date,
+            breadcrumb_ld([("Home", "/"), ("Privacy Policy", "/privacy/")]),
+        ),
+    )
     urls.append(("/privacy/", "0.3"))
 
-    # 6) sitemap.xml & robots.txt
+    # 6) 404 page
+    not_found_body = """
+    <h1>Page Not Found (404)</h1>
+    <div class="card">
+      <p>The model or comparison page you requested could not be found. Models are updated daily as providers release or retire endpoints.</p>
+      <p><a href="/"><strong>&larr; Return to AI Cost Calculator</strong></a> &middot; <a href="/#pricing-table">Browse All Models</a></p>
+    </div>
+    """
+    write_file(
+        "404.html",
+        layout(
+            f"Page Not Found — {SITE_NAME}",
+            f"Return to {SITE_NAME} LLM API cost calculator.",
+            "/404.html",
+            not_found_body,
+            updated_date,
+            extra_head='<meta name="robots" content="noindex">',
+        ),
+    )
+
+    # 7) llms.txt for AI search engines
+    llms_lines = [
+        f"# {SITE_NAME}",
+        "",
+        f"> Automated daily LLM API pricing tracker and token cost calculator covering {len(models)} AI models. Updated {updated_date} UTC.",
+        "",
+        "## Core Pages",
+        f"- [Main Calculator & Full Pricing Table]({SITE_URL}/)",
+        f"- [About & Methodology]({SITE_URL}/about/)",
+        f"- [XML Sitemap]({SITE_URL}/sitemap.xml)",
+        "",
+        "## Featured Models (Input / Output per 1M tokens)",
+    ]
+    for m in models[:40]:
+        llms_lines.append(
+            f"- [{m['name']}]({SITE_URL}/models/{m['slug']}/): "
+            f"{fmt_usd(m['input_per_1m'])} input / {fmt_usd(m['output_per_1m'])} output, {fmt_ctx(m['context_length'])} context"
+        )
+    llms_lines += ["", "## Top Comparisons"]
+    for a, b in pairs[:20]:
+        llms_lines.append(
+            f"- [{a['short_name']} vs {b['short_name']}]({SITE_URL}/compare/{a['slug']}-vs-{b['slug']}/)"
+        )
+    write_file("llms.txt", "\n".join(llms_lines) + "\n")
+
+    # 8) sitemap.xml & robots.txt
     sm_items = "\n".join(
         f"  <url><loc>{esc(SITE_URL + path)}</loc><lastmod>{updated_date}</lastmod><priority>{prio}</priority></url>"
         for path, prio in urls
@@ -582,7 +764,7 @@ def build():
     )
     write_file("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
 
-    print(f"BUILD OK! Generated {len(urls)} pages in '{DIST}/'")
+    print(f"BUILD OK! Generated {len(urls)} pages + llms.txt + 404.html in '{DIST}/'")
     print(f"  - Models: {len(models)} | Providers: {len(by_provider)} | Comparisons: {len(pairs)}")
 
 
