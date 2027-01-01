@@ -1,4 +1,4 @@
-﻿import html
+import html
 import json
 import os
 import shutil
@@ -9,9 +9,42 @@ SITE_URL = os.environ.get("SITE_URL", "https://ai-cost-hub.aicost-dev.workers.de
 ADSENSE_ID = os.environ.get("ADSENSE_ID", "").strip()
 DIST = "dist"
 
+PROV_COLORS = {
+    "openai": "#10b981",
+    "anthropic": "#f59e0b",
+    "google": "#3b82f6",
+    "deepseek": "#06b6d4",
+    "x-ai": "#e2e8f0",
+    "meta-llama": "#8b5cf6",
+    "mistralai": "#f97316",
+    "qwen": "#ec4899",
+    "cohere": "#14b8a6",
+    "amazon": "#eab308",
+    "nvidia": "#84cc16",
+    "perplexity": "#22d3ee",
+}
+
+THEME_INIT_SCRIPT = (
+    "<script>"
+    "(function(){try{var t=localStorage.getItem('ach_theme');"
+    "if(!t){t='dark';}"
+    "document.documentElement.dataset.theme=t;}catch(e){}})();"
+    "</script>"
+)
+
+BRAND_SVG = (
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>'
+)
+
 
 def esc(s):
     return html.escape(str(s or ""), quote=True)
+
+
+def prov_color(slug):
+    return PROV_COLORS.get(slug, "#64748b")
 
 
 def fmt_usd(v):
@@ -69,7 +102,7 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_he
             'crossorigin="anonymous"></script>'
         )
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,6 +119,7 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_he
   <meta name="twitter:title" content="{esc(title)}">
   <meta name="twitter:description" content="{esc(desc)}">
   {extra_head}
+  {THEME_INIT_SCRIPT}
   <link rel="stylesheet" href="/assets/style.css">
   {ads_head}
   {ld_json}
@@ -93,24 +127,35 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_he
 <body>
   <header class="site-header">
     <div class="wrap nav">
-      <a class="brand" href="/">AI<span>Cost</span>Hub</a>
-      <nav class="nav-links">
-        <a href="/">Calculator</a>
-        <a href="/#pricing-table">All Models</a>
-        <a href="/#comparisons">Compare</a>
-        <a href="/about/">About</a>
-      </nav>
+      <a class="brand" href="/">
+        <span class="brand-mark">{BRAND_SVG}</span>
+        <span>AI<span>Cost</span>Hub</span>
+      </a>
+      <div class="nav-right">
+        <nav class="nav-links" aria-label="Main navigation">
+          <a href="/">Calculator</a>
+          <a href="/#pricing-table">Models</a>
+          <a href="/#comparisons">Compare</a>
+          <a href="/about/">About</a>
+        </nav>
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Toggle theme">☀ <span class="t-lbl">Light</span></button>
+      </div>
     </div>
   </header>
   <main class="wrap">
     {body}
   </main>
   <footer>
-    <div class="wrap">
-      <strong>{SITE_NAME}</strong> &middot; Automated daily LLM API pricing tracker &amp; token cost calculator.
-      Data refreshed {esc(updated_date)} UTC.
-      <div style="margin-top:6px;">
-        <a href="/">Home</a> &middot; <a href="/about/">About &amp; Methodology</a> &middot; <a href="/privacy/">Privacy Policy</a> &middot; <a href="/llms.txt">llms.txt</a>
+    <div class="wrap footer-inner">
+      <div>
+        <strong>{SITE_NAME}</strong> &middot; Automated daily LLM API pricing tracker &amp; token cost calculator.
+        Updated {esc(updated_date)} UTC.
+      </div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/about/">About &amp; Methodology</a>
+        <a href="/privacy/">Privacy Policy</a>
+        <a href="/llms.txt">llms.txt</a>
       </div>
     </div>
   </footer>
@@ -121,11 +166,12 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_he
 
 
 def presets_html():
-    return """<div class="presets">
-      <button type="button" class="preset-btn" data-preset="800,300,100">Small App (100 req/day)</button>
-      <button type="button" class="preset-btn" data-preset="2000,600,1000">SaaS Chatbot (1K req/day)</button>
-      <button type="button" class="preset-btn" data-preset="8000,1500,5000">RAG / Agent (5K req/day)</button>
-      <button type="button" class="preset-btn" data-preset="30000,2000,200">Long Doc Summary (200 req/day)</button>
+    return """<div class="chip-row-label">Workload Presets</div>
+    <div class="presets">
+      <button type="button" class="preset-btn" data-preset="800,300,100">Small App (100/day)</button>
+      <button type="button" class="preset-btn active" data-preset="2000,600,1000">SaaS Chatbot (1K/day)</button>
+      <button type="button" class="preset-btn" data-preset="8000,1500,5000">RAG / Agent (5K/day)</button>
+      <button type="button" class="preset-btn" data-preset="30000,2000,200">Long Doc (200/day)</button>
     </div>"""
 
 
@@ -135,7 +181,42 @@ def calc_outputs_html():
       <div class="stat"><div class="k">Daily Cost</div><div class="v" data-out-day>$0.00</div></div>
       <div class="stat highlight"><div class="k">Monthly (30d)</div><div class="v" data-out-month>$0.00</div></div>
       <div class="stat"><div class="k">Yearly (365d)</div><div class="v" data-out-year>$0.00</div></div>
+    </div>
+    <div class="split-box">
+      <div class="split-head">
+        <strong>Monthly Cost Breakdown (Input vs Output)</strong>
+        <span>Live ratio</span>
+      </div>
+      <div class="split-bar">
+        <div class="split-in" data-split-in-bar style="width:50%;"></div>
+        <div class="split-out" data-split-out-bar style="width:50%;"></div>
+      </div>
+      <div class="split-legend">
+        <span class="legend-item"><span class="sw sw-in"></span><span data-split-in-lbl>Input: $0.00/mo</span></span>
+        <span class="legend-item"><span class="sw sw-out"></span><span data-split-out-lbl>Output: $0.00/mo</span></span>
+      </div>
     </div>"""
+
+
+def pick_featured_models(models, limit=8):
+    top_provs = ["openai", "anthropic", "google", "deepseek", "x-ai", "meta-llama", "mistralai", "qwen"]
+    skip_words = ("batch", "audio", "image", "embed", "guard", "moderation", "free", "online")
+    featured = []
+    for p in top_provs:
+        for m in models:
+            if m["provider_slug"] != p or m["is_free"]:
+                continue
+            if m["input_per_1m"] <= 0 or m["output_per_1m"] <= 0:
+                continue
+            if any(w in m["slug"] for w in skip_words):
+                continue
+            if m["context_length"] < 32000:
+                continue
+            featured.append(m)
+            break
+        if len(featured) >= limit:
+            break
+    return featured
 
 
 def pick_compare_pairs(models, max_pairs=60):
@@ -189,6 +270,7 @@ def build():
     for m in models:
         by_provider[m["provider_slug"]].append(m)
 
+    featured_models = pick_featured_models(models, limit=8)
     pairs = pick_compare_pairs(models, max_pairs=60)
     model_pairs = defaultdict(list)
     for a, b in pairs:
@@ -200,29 +282,48 @@ def build():
 
     # 1) Home page
     options_html = "\n".join(
-        f'<option value="{esc(m["slug"])}" data-in="{m["input_per_1m"]}" data-out="{m["output_per_1m"]}">'
+        f'<option value="{esc(m["slug"])}" data-in="{m["input_per_1m"]}" data-out="{m["output_per_1m"]}" data-label="{esc(m["name"])}">'
         f'{esc(m["name"])} ({fmt_usd(m["input_per_1m"])} / {fmt_usd(m["output_per_1m"])} per 1M)</option>'
         for m in models
+    )
+    quick_model_chips = "\n".join(
+        f'<button type="button" class="qm-btn" data-pick-slug="{esc(m["slug"])}">'
+        f'<span class="prov-dot" style="background:{prov_color(m["provider_slug"])};"></span>{esc(m["short_name"])}</button>'
+        for m in featured_models
     )
     prov_options = "\n".join(
         f'<option value="{esc(ps)}">{esc(ms[0]["provider"])} ({len(ms)})</option>'
         for ps, ms in sorted(by_provider.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     )
+    quick_filter_provs = [
+        ("", "All"),
+        ("__free__", "Free Only"),
+    ] + [
+        (ps, by_provider[ps][0]["provider"])
+        for ps in ["openai", "anthropic", "google", "deepseek", "x-ai", "meta-llama", "mistralai", "qwen"]
+        if ps in by_provider
+    ]
+    quick_filters_html = "\n".join(
+        f'<button type="button" class="qf-btn{" active" if val == "" else ""}" data-qf="{esc(val)}">{esc(lbl)}</button>'
+        for val, lbl in quick_filter_provs
+    )
+
     rows_html = []
     for idx, m in enumerate(models):
         in_str = '<span class="badge-free">Free</span>' if m["is_free"] else fmt_usd(m["input_per_1m"])
         out_str = '<span class="badge-free">Free</span>' if m["is_free"] else fmt_usd(m["output_per_1m"])
         search_key = f"{m['name']} {m['id']} {m['provider']}".lower()
+        pcol = prov_color(m["provider_slug"])
         rows_html.append(
             f'<tr data-rank="{idx}" data-search="{esc(search_key)}" data-provider="{esc(m["provider_slug"])}" '
             f'data-free="{"1" if m["is_free"] else "0"}" data-in="{m["input_per_1m"]}" '
             f'data-out="{m["output_per_1m"]}" data-ctx="{m["context_length"]}">'
-            f'<td><a href="/models/{esc(m["slug"])}/"><strong>{esc(m["short_name"])}</strong></a>'
-            f'<div style="font-size:0.78rem;color:#64748b;">{esc(m["provider"])}</div></td>'
+            f'<td><a class="model-name" href="/models/{esc(m["slug"])}/">{esc(m["short_name"])}</a>'
+            f'<div><span class="prov-sub"><span class="prov-dot" style="background:{pcol};"></span>{esc(m["provider"])}</span></div></td>'
             f'<td class="num">{in_str}</td>'
             f'<td class="num">{out_str}</td>'
             f'<td class="num">{fmt_ctx(m["context_length"])}</td>'
-            f'<td><a href="/models/{esc(m["slug"])}/">Calculate &rarr;</a></td>'
+            f'<td><a class="calc-link" href="/models/{esc(m["slug"])}/">Calculate &rarr;</a></td>'
             f'</tr>'
         )
 
@@ -234,27 +335,35 @@ def build():
     )
     prov_cards = "\n".join(
         f'<a class="link-card" href="/providers/{esc(ps)}/">'
-        f'<strong>{esc(ms[0]["provider"])}</strong>'
-        f'<small>{len(ms)} models tracked</small></a>'
-        for ps, ms in sorted(by_provider.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:16]
+        f'<div class="lc-top"><span class="prov-dot" style="background:{prov_color(ps)};"></span><strong>{esc(ms[0]["provider"])}</strong></div>'
+        f'<small>{len(ms)} models tracked &rarr;</small></a>'
+        for ps, ms in sorted(by_provider.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:18]
     )
 
     home_body = f"""
-    <h1>AI &amp; LLM API Cost Calculator ({updated_date[:4]})</h1>
-    <p class="sub">Estimate daily, monthly, and yearly token costs across <strong>{len(models)} live AI models</strong> from OpenAI, Anthropic, Google, DeepSeek, Meta, and more. Pricing updated automatically every day.</p>
-    <div class="meta-bar">
-      <span class="pill good">Updated {esc(updated_date)}</span>
-      <span class="pill">{data['paid_count']} Paid Models</span>
-      <span class="pill">{data['free_count']} Free Models</span>
-      <span class="pill">{len(pairs)} Comparisons</span>
+    <div class="hero">
+      <div class="eyebrow"><span class="pulse-dot"></span>Auto-refreshed daily &middot; {esc(updated_date)} UTC</div>
+      <h1>AI &amp; LLM API <span class="grad">Cost Calculator</span> ({updated_date[:4]})</h1>
+      <p class="sub">Compare live input/output token pricing and forecast monthly spend across <strong>{len(models)} AI models</strong> from OpenAI, Anthropic, Google, DeepSeek, Meta, and more.</p>
+      <div class="meta-bar">
+        <span class="pill accent">{len(models)} Total Models</span>
+        <span class="pill">{data['paid_count']} Paid</span>
+        <span class="pill good">{data['free_count']} Free</span>
+        <span class="pill">{len(pairs)} Comparisons</span>
+      </div>
     </div>
 
-    <section class="card" data-calc="single">
-      <h2 style="margin-top:0;">Quick API Cost Estimator</h2>
+    <section class="card calc-card" data-calc="single">
+      <div class="card-head">
+        <h2>Quick API Cost Estimator</h2>
+        <button type="button" class="copy-btn" data-copy-calc>Copy estimate</button>
+      </div>
+      <div class="chip-row-label">Popular Models</div>
+      <div class="quick-models">{quick_model_chips}</div>
       {presets_html()}
       <div class="grid-2" style="margin-bottom:14px;">
         <div>
-          <label for="home-model">Select AI Model</label>
+          <label for="home-model">Select AI Model ({len(models)} available)</label>
           <select id="home-model" data-model-select>{options_html}</select>
         </div>
         <div>
@@ -278,36 +387,47 @@ def build():
     {ad_slot}
 
     <section class="card" id="pricing-table">
-      <h2 style="margin-top:0;">All LLM API Pricing Table (<span id="visible-count">{len(models)}</span> models)</h2>
+      <div class="card-head">
+        <h2>All LLM API Pricing Table (<span id="visible-count">{len(models)}</span> models)</h2>
+        <span class="pill">Click headers to sort</span>
+      </div>
+      <div class="quick-filters">{quick_filters_html}</div>
       <div class="table-controls">
-        <input id="filter-search" type="search" placeholder="Search model or provider (e.g. gpt-4.1, claude, gemini, deepseek)...">
-        <select id="filter-provider">
+        <input id="filter-search" type="search" placeholder="Search model, ID, or provider (e.g. gpt, claude, gemini, deepseek)...">
+        <select id="filter-provider" aria-label="Filter by provider">
           <option value="">All Providers</option>
           <option value="__free__">Free Models Only</option>
           {prov_options}
         </select>
-        <select id="filter-sort">
+        <select id="filter-sort" aria-label="Sort models">
           <option value="default">Sort: Featured</option>
           <option value="in_asc">Input Price: Low to High</option>
+          <option value="in_desc">Input Price: High to Low</option>
           <option value="out_asc">Output Price: Low to High</option>
-          <option value="ctx_desc">Context Window: Largest</option>
+          <option value="out_desc">Output Price: High to Low</option>
+          <option value="ctx_desc">Context: Largest First</option>
+          <option value="ctx_asc">Context: Smallest First</option>
         </select>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap collapsed" id="table-wrap">
         <table id="models-table">
           <thead>
             <tr>
               <th>Model</th>
-              <th class="num">Input / 1M</th>
-              <th class="num">Output / 1M</th>
-              <th class="num">Context</th>
+              <th class="num" data-sort-col="in">Input / 1M <span class="sort-ind">↕</span></th>
+              <th class="num" data-sort-col="out">Output / 1M <span class="sort-ind">↕</span></th>
+              <th class="num" data-sort-col="ctx">Context <span class="sort-ind">↕</span></th>
               <th>Calculator</th>
             </tr>
           </thead>
           <tbody>
             {"".join(rows_html)}
+            <tr id="empty-row" hidden><td colspan="5" style="text-align:center;color:var(--text-3);padding:28px;">No models match your search filter.</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="table-footer-bar">
+        <button type="button" id="toggle-table-height" class="expand-btn">Expand all {len(models)} models &darr;</button>
       </div>
     </section>
 
@@ -322,13 +442,21 @@ def build():
     </section>
 
     <section class="card" id="faq">
-      <h2 style="margin-top:0;">How LLM API Token Pricing Works (FAQ)</h2>
-      <h3>How do I calculate monthly AI API costs?</h3>
-      <p>Most LLM APIs bill separately for input (prompt) tokens and output (completion) tokens per 1 million tokens. Monthly cost is <code>((Input Tokens &times; Input Rate + Output Tokens &times; Output Rate) / 1,000,000) &times; Requests per Day &times; 30</code>.</p>
-      <h3>Roughly how many words is 1 million tokens?</h3>
-      <p>In English, 1 token is roughly 0.75 words (about 4 characters), so 1 million tokens equals approximately 750,000 words. Code, JSON, and non-English scripts generally use more tokens per word.</p>
-      <h3>How often are model prices updated on {SITE_NAME}?</h3>
-      <p>Our automated pipeline refreshes pricing and context window specifications across all {len(models)} tracked models every 24 hours. Last refresh: {esc(updated_date)} UTC.</p>
+      <h2>How LLM API Token Pricing Works (FAQ)</h2>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>How do I calculate monthly AI API costs?</summary>
+          <p>Most LLM APIs bill separately for input (prompt) tokens and output (completion) tokens per 1 million tokens. Monthly cost is <code>((Input Tokens &times; Input Rate + Output Tokens &times; Output Rate) / 1,000,000) &times; Requests per Day &times; 30</code>.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Roughly how many words is 1 million tokens?</summary>
+          <p>In English, 1 token is roughly 0.75 words (about 4 characters), so 1 million tokens equals approximately 750,000 words. Source code, JSON, and non-English scripts generally use more tokens per word.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How often are model prices updated on {SITE_NAME}?</summary>
+          <p>Our automated pipeline refreshes pricing and context window specifications across all {len(models)} tracked models every 24 hours. Last refresh: {esc(updated_date)} UTC.</p>
+        </details>
+      </div>
     </section>
     """
     home_ld = "\n  ".join([
@@ -385,7 +513,6 @@ def build():
     )
     urls.append(("/", "1.0"))
 
-    # Pre-sort paid models by blended cost for cheaper alternatives
     paid_sorted = sorted(
         [m for m in models if not m["is_free"] and (m["input_per_1m"] + m["output_per_1m"]) > 0],
         key=lambda x: x["input_per_1m"] + 3 * x["output_per_1m"],
@@ -398,6 +525,7 @@ def build():
         out_p = m["output_per_1m"]
         blended = in_p + 3 * out_p
         est_1m = 0.75 * in_p + 0.25 * out_p
+        pcol = prov_color(m["provider_slug"])
 
         vol_rows = []
         for label, tot in [("100K tokens", 100_000), ("1M tokens", 1_000_000), ("10M tokens", 10_000_000), ("100M tokens", 100_000_000)]:
@@ -416,7 +544,7 @@ def build():
 
         alt_cards = "\n".join(
             f'<a class="link-card" href="/models/{esc(x["slug"])}/">'
-            f'<strong>{esc(x["short_name"])}</strong>'
+            f'<div class="lc-top"><span class="prov-dot" style="background:{prov_color(x["provider_slug"])};"></span><strong>{esc(x["short_name"])}</strong></div>'
             f'<small>{esc(x["provider"])} &middot; {fmt_usd(x["input_per_1m"])} / {fmt_usd(x["output_per_1m"])} per 1M</small></a>'
             for x in alts
         )
@@ -426,7 +554,7 @@ def build():
             links = "\n".join(
                 f'<a class="link-card" href="/compare/{esc(cs)}/">'
                 f'<strong>{esc(a["short_name"])} vs {esc(b["short_name"])}</strong>'
-                f'<small>Side-by-side monthly cost calculator</small></a>'
+                f'<small>Side-by-side monthly cost calculator &rarr;</small></a>'
                 for cs, a, b in model_pairs[slug][:6]
             )
             cmp_section = f"<section><h2>Compare {esc(m['short_name'])}</h2><div class='link-grid'>{links}</div></section>"
@@ -435,18 +563,21 @@ def build():
         price_summary = "Free tier ($0 / 1M tokens)" if m["is_free"] else f"{fmt_usd(in_p)} input / {fmt_usd(out_p)} output per 1M tokens"
 
         body = f"""
-        <div class="breadcrumb"><a href="/">Home</a> / <a href="/providers/{esc(m['provider_slug'])}/">{esc(m['provider'])}</a> / {esc(m['short_name'])}</div>
+        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <a href="/providers/{esc(m['provider_slug'])}/">{esc(m['provider'])}</a> <span>/</span> <span>{esc(m['short_name'])}</span></div>
         <h1>{esc(m['name'])} API Pricing &amp; Cost Calculator</h1>
         {desc_p}
         <div class="meta-bar">
           <span class="pill good">Input: {fmt_usd(in_p)} / 1M</span>
-          <span class="pill">Output: {fmt_usd(out_p)} / 1M</span>
-          <span class="pill">Context: {fmt_ctx(m['context_length'])} tokens</span>
-          <span class="pill">Model ID: {esc(m['id'])}</span>
+          <span class="pill accent">Output: {fmt_usd(out_p)} / 1M</span>
+          <span class="pill">Context: {fmt_ctx(m['context_length'])}</span>
+          <span class="pill"><span class="prov-dot" style="background:{pcol};"></span>{esc(m['id'])}</span>
         </div>
 
-        <section class="card" data-calc="single" data-in="{in_p}" data-out="{out_p}">
-          <h2 style="margin-top:0;">Calculate {esc(m['short_name'])} API Cost</h2>
+        <section class="card calc-card" data-calc="single" data-in="{in_p}" data-out="{out_p}" data-model-name="{esc(m['name'])}">
+          <div class="card-head">
+            <h2>Calculate {esc(m['short_name'])} API Cost</h2>
+            <button type="button" class="copy-btn" data-copy-calc>Copy estimate</button>
+          </div>
           {presets_html()}
           <div class="grid-3">
             <div>
@@ -468,7 +599,7 @@ def build():
         {ad_slot}
 
         <section class="card">
-          <h2 style="margin-top:0;">Estimated Cost by Token Volume (75% Input / 25% Output)</h2>
+          <h2>Estimated Cost by Token Volume (75% Input / 25% Output)</h2>
           <div class="table-wrap">
             <table>
               <thead>
@@ -532,21 +663,23 @@ def build():
     # 3) Provider hub pages
     for ps, ms in by_provider.items():
         pname = ms[0]["provider"]
+        pcol = prov_color(ps)
         p_rows = "\n".join(
-            f'<tr><td><a href="/models/{esc(m["slug"])}/"><strong>{esc(m["short_name"])}</strong></a></td>'
+            f'<tr><td><a class="model-name" href="/models/{esc(m["slug"])}/">{esc(m["short_name"])}</a></td>'
             f'<td class="num">{fmt_usd(m["input_per_1m"])}</td>'
             f'<td class="num">{fmt_usd(m["output_per_1m"])}</td>'
-            f'<td class="num">{fmt_ctx(m["context_length"])}</td></tr>'
+            f'<td class="num">{fmt_ctx(m["context_length"])}</td>'
+            f'<td><a class="calc-link" href="/models/{esc(m["slug"])}/">Calculate &rarr;</a></td></tr>'
             for m in ms
         )
         p_body = f"""
-        <div class="breadcrumb"><a href="/">Home</a> / {esc(pname)}</div>
-        <h1>{esc(pname)} API Pricing &amp; Models ({len(ms)} Tracked)</h1>
+        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>{esc(pname)}</span></div>
+        <h1><span class="prov-dot" style="background:{pcol};width:12px;height:12px;margin-right:10px;vertical-align:middle;"></span>{esc(pname)} API Pricing ({len(ms)} Models)</h1>
         <p class="sub">Complete list of {esc(pname)} models with live input/output token pricing per 1 million tokens, updated {esc(updated_date)}.</p>
         <section class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Model</th><th class="num">Input / 1M</th><th class="num">Output / 1M</th><th class="num">Context</th></tr></thead>
+              <thead><tr><th>Model</th><th class="num">Input / 1M</th><th class="num">Output / 1M</th><th class="num">Context</th><th>Calculator</th></tr></thead>
               <tbody>{p_rows}</tbody>
             </table>
           </div>
@@ -580,14 +713,17 @@ def build():
             cheaper_note = f"{a['short_name']} and {b['short_name']} have the same blended cost ({fmt_usd(a_blend)} per 1M tokens)."
 
         c_body = f"""
-        <div class="breadcrumb"><a href="/">Home</a> / <a href="/#comparisons">Compare</a> / {esc(a['short_name'])} vs {esc(b['short_name'])}</div>
+        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <a href="/#comparisons">Compare</a> <span>/</span> <span>{esc(a['short_name'])} vs {esc(b['short_name'])}</span></div>
         <h1>{esc(a['short_name'])} vs {esc(b['short_name'])} API Cost Comparison</h1>
         <p class="sub">Compare live token pricing, context windows, and projected monthly API spend between {esc(a['name'])} and {esc(b['name'])}.</p>
 
-        <section class="card" data-calc="compare"
+        <section class="card calc-card" data-calc="compare"
           data-a-in="{a['input_per_1m']}" data-a-out="{a['output_per_1m']}" data-a-name="{esc(a['short_name'])}"
           data-b-in="{b['input_per_1m']}" data-b-out="{b['output_per_1m']}" data-b-name="{esc(b['short_name'])}">
-          <h2 style="margin-top:0;">Monthly Cost Difference Calculator</h2>
+          <div class="card-head">
+            <h2>Monthly Cost Difference Calculator</h2>
+            <button type="button" class="copy-btn" data-copy-compare>Copy comparison</button>
+          </div>
           {presets_html()}
           <div class="grid-3">
             <div><label>Input Tokens / Request</label><input type="number" min="0" value="2000" data-in-tok></div>
@@ -597,24 +733,34 @@ def build():
           <div class="grid-3" style="margin-top:16px;">
             <div class="stat"><div class="k">{esc(a['short_name'])} / Month</div><div class="v" data-a-month>$0.00</div></div>
             <div class="stat"><div class="k">{esc(b['short_name'])} / Month</div><div class="v" data-b-month>$0.00</div></div>
-            <div class="stat highlight"><div class="k">Cost Winner</div><div class="v" style="font-size:1.05rem;" data-verdict>-</div></div>
+            <div class="stat highlight"><div class="k">Cost Winner</div><div class="v" style="font-size:1.02rem;" data-verdict>-</div></div>
+          </div>
+          <div class="cmp-bars">
+            <div>
+              <div class="cmp-row-meta"><strong>{esc(a['short_name'])}</strong><span data-a-bar-val>$0.00/mo</span></div>
+              <div class="cmp-track"><div class="cmp-fill-a" data-a-bar style="width:0%;"></div></div>
+            </div>
+            <div>
+              <div class="cmp-row-meta"><strong>{esc(b['short_name'])}</strong><span data-b-bar-val>$0.00/mo</span></div>
+              <div class="cmp-track"><div class="cmp-fill-b" data-b-bar style="width:0%;"></div></div>
+            </div>
           </div>
         </section>
 
         {ad_slot}
 
         <section class="card">
-          <h2 style="margin-top:0;">Pricing &amp; Spec Breakdown</h2>
+          <h2>Pricing &amp; Spec Breakdown</h2>
           <p class="sub" style="margin-top:0;">{esc(cheaper_note)}</p>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Metric</th><th>{esc(a['name'])}</th><th>{esc(b['name'])}</th></tr></thead>
               <tbody>
                 <tr><td>Provider</td><td><a href="/providers/{esc(a['provider_slug'])}/">{esc(a['provider'])}</a></td><td><a href="/providers/{esc(b['provider_slug'])}/">{esc(b['provider'])}</a></td></tr>
-                <tr><td>Input / 1M Tokens</td><td>{fmt_usd(a['input_per_1m'])}</td><td>{fmt_usd(b['input_per_1m'])}</td></tr>
-                <tr><td>Output / 1M Tokens</td><td>{fmt_usd(a['output_per_1m'])}</td><td>{fmt_usd(b['output_per_1m'])}</td></tr>
-                <tr><td>Context Window</td><td>{fmt_ctx(a['context_length'])}</td><td>{fmt_ctx(b['context_length'])}</td></tr>
-                <tr><td>Dedicated Calculator</td><td><a href="/models/{esc(a['slug'])}/">Open calculator &rarr;</a></td><td><a href="/models/{esc(b['slug'])}/">Open calculator &rarr;</a></td></tr>
+                <tr><td>Input / 1M Tokens</td><td class="num" style="text-align:left;">{fmt_usd(a['input_per_1m'])}</td><td class="num" style="text-align:left;">{fmt_usd(b['input_per_1m'])}</td></tr>
+                <tr><td>Output / 1M Tokens</td><td class="num" style="text-align:left;">{fmt_usd(a['output_per_1m'])}</td><td class="num" style="text-align:left;">{fmt_usd(b['output_per_1m'])}</td></tr>
+                <tr><td>Context Window</td><td class="num" style="text-align:left;">{fmt_ctx(a['context_length'])}</td><td class="num" style="text-align:left;">{fmt_ctx(b['context_length'])}</td></tr>
+                <tr><td>Dedicated Calculator</td><td><a class="calc-link" href="/models/{esc(a['slug'])}/">Open calculator &rarr;</a></td><td><a class="calc-link" href="/models/{esc(b['slug'])}/">Open calculator &rarr;</a></td></tr>
               </tbody>
             </table>
           </div>
@@ -656,6 +802,7 @@ def build():
 
     # 5) About & Privacy pages
     about_body = f"""
+    <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>About</span></div>
     <h1>About {SITE_NAME}</h1>
     <div class="card">
       <p>{SITE_NAME} is an automated, independent, free reference tool designed for developers, founders, and AI engineers to estimate and compare Large Language Model (LLM) API token costs.</p>
@@ -687,6 +834,7 @@ def build():
       <p>{SITE_NAME} is operated as a free, non-commercial informational reference tool. We do not display advertisements, run third-party ad trackers, or sell user data.</p>"""
 
     privacy_body = f"""
+    <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Privacy Policy</span></div>
     <h1>Privacy Policy</h1>
     <div class="card">
       <p>Last updated: {esc(updated_date)}</p>
@@ -711,7 +859,7 @@ def build():
     <h1>Page Not Found (404)</h1>
     <div class="card">
       <p>The model or comparison page you requested could not be found. Models are updated daily as providers release or retire endpoints.</p>
-      <p><a href="/"><strong>&larr; Return to AI Cost Calculator</strong></a> &middot; <a href="/#pricing-table">Browse All Models</a></p>
+      <p><a class="calc-link" href="/">&larr; Return to AI Cost Calculator</a></p>
     </div>
     """
     write_file(
