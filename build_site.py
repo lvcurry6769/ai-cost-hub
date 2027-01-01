@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 
 SITE_NAME = "AI Cost Hub"
-SITE_URL = os.environ.get("SITE_URL", "https://ai-cost-hub.pages.dev").rstrip("/")
+SITE_URL = os.environ.get("SITE_URL", "https://ai-cost-hub.aicost-dev.workers.dev").rstrip("/")
 ADSENSE_ID = os.environ.get("ADSENSE_ID", "").strip()
 DIST = "dist"
 
@@ -58,6 +58,7 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json=""):
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google-site-verification" content="2Jo86FLrmYrD8iFdqa15raYBWKmQNKpD5K9Y9A_dd0E">
   <title>{esc(title)}</title>
   <meta name="description" content="{esc(desc)}">
   <link rel="canonical" href="{esc(canon)}">
