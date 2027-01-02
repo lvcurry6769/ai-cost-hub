@@ -7,6 +7,7 @@ from collections import defaultdict
 SITE_NAME = "AI Cost Hub"
 SITE_URL = os.environ.get("SITE_URL", "https://ai-cost-hub.aicost-dev.workers.dev").rstrip("/")
 ADSENSE_ID = os.environ.get("ADSENSE_ID", "").strip()
+CF_BEACON_TOKEN = os.environ.get("CF_BEACON_TOKEN", "c7434e447a054ff09ce8c4a33c88ce50").strip()
 DIST = "dist"
 
 PROV_COLORS = {
@@ -101,6 +102,14 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_he
             f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={esc(ADSENSE_ID)}" '
             'crossorigin="anonymous"></script>'
         )
+    cf_beacon = ""
+    if CF_BEACON_TOKEN:
+        cf_beacon = (
+            "<!-- Cloudflare Web Analytics -->"
+            "<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' "
+            f"data-cf-beacon='{{\"token\": \"{esc(CF_BEACON_TOKEN)}\"}} '"
+            "></script><!-- End Cloudflare Web Analytics -->"
+        ).replace(" '", "'")
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -160,6 +169,7 @@ def layout(title, desc, canonical_path, body, updated_date, ld_json="", extra_he
     </div>
   </footer>
   <script src="/assets/app.js" defer></script>
+{cf_beacon}
 </body>
 </html>
 """
@@ -830,7 +840,7 @@ def build():
       <p>This site may display third-party advertisements (such as Google AdSense) and use aggregated, privacy-friendly traffic analytics. Third-party ad networks may use cookies to serve ads based on prior visits to this or other websites. Users can opt out of personalized advertising through Google Ads Settings.</p>"""
     else:
         privacy_extra = f"""
-      <h2>Non-Commercial &amp; No Tracking</h2>
+      <h2>Non-Commercial &amp; Privacy-First Analytics</h2>
       <p>{SITE_NAME} is operated as a free, non-commercial informational reference tool. We do not display advertisements, run third-party ad trackers, or sell user data.</p>"""
 
     privacy_body = f"""
