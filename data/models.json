@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-12-31T23:13:27Z",
-  "count": 480,
-  "paid_count": 462,
+  "updated_at": "2027-01-01T23:18:40Z",
+  "count": 481,
+  "paid_count": 463,
   "free_count": 18,
   "models": [
     {
@@ -1221,8 +1221,8 @@
       "name": "OpenAI: gpt-oss-safeguard-20b",
       "short_name": "gpt-oss-safeguard-20b",
       "context_length": 131072,
-      "input_per_1m": 0.17,
-      "output_per_1m": 0.36,
+      "input_per_1m": 0.07,
+      "output_per_1m": 0.2,
       "is_free": false,
       "description": "gpt-oss-safeguard-20b is a safety reasoning model from OpenAI built upon gpt-oss-20b. This open-weight, 21B-parameter Mixture-of-Experts (MoE) model offers lower latency for safety tasks like content classification, LLM filtering, and..."
     },
@@ -1871,8 +1871,8 @@
       "name": "Google: Gemini 3.6 Flash",
       "short_name": "Gemini 3.6 Flash",
       "context_length": 1048576,
-      "input_per_1m": 0.75,
-      "output_per_1m": 3.75,
+      "input_per_1m": 1.5,
+      "output_per_1m": 7.5,
       "is_free": false,
       "description": "Gemini 3.6 Flash is a high-efficiency model from Google for coding, agentic workflows, and web and app development. It is designed to produce polished outputs with fewer unnecessary edits and..."
     },
@@ -1884,8 +1884,8 @@
       "name": "Google: Gemini 3.6 Flash (batch)",
       "short_name": "Gemini 3.6 Flash (batch)",
       "context_length": 1048576,
-      "input_per_1m": 0.375,
-      "output_per_1m": 1.875,
+      "input_per_1m": 0.75,
+      "output_per_1m": 3.75,
       "is_free": false,
       "description": "Gemini 3.6 Flash is a high-efficiency model from Google for coding, agentic workflows, and web and app development. It is designed to produce polished outputs with fewer unnecessary edits and..."
     },
@@ -1897,8 +1897,8 @@
       "name": "Google: Gemini 3.7 Flash",
       "short_name": "Gemini 3.7 Flash",
       "context_length": 1048576,
-      "input_per_1m": 0.75,
-      "output_per_1m": 3.75,
+      "input_per_1m": 1.5,
+      "output_per_1m": 7.5,
       "is_free": false,
       "description": "Gemini 3.7 Flash is a multimodal model from Google for fast agentic workflows, coding, and complex multi-step reasoning. It is designed for tasks that require responsive performance and reliable multi-step..."
     },
@@ -1910,8 +1910,8 @@
       "name": "Google: Gemini 3.7 Flash (batch)",
       "short_name": "Gemini 3.7 Flash (batch)",
       "context_length": 1048576,
-      "input_per_1m": 0.375,
-      "output_per_1m": 1.875,
+      "input_per_1m": 0.75,
+      "output_per_1m": 3.75,
       "is_free": false,
       "description": "Gemini 3.7 Flash is a multimodal model from Google for fast agentic workflows, coding, and complex multi-step reasoning. It is designed for tasks that require responsive performance and reliable multi-step..."
     },
@@ -1923,8 +1923,8 @@
       "name": "Google: Gemini 3.8 Flash",
       "short_name": "Gemini 3.8 Flash",
       "context_length": 1048576,
-      "input_per_1m": 0.825,
-      "output_per_1m": 4.125,
+      "input_per_1m": 1.65,
+      "output_per_1m": 8.25,
       "is_free": false,
       "description": "Gemini 3.8 Flash is Google's most intelligent Flash model with significant gains from 3.7 Flash across software engineering, agentic tasks, and multi-step reasoning."
     },
@@ -1936,8 +1936,8 @@
       "name": "Google: Gemini 3.8 Flash (batch)",
       "short_name": "Gemini 3.8 Flash (batch)",
       "context_length": 1048576,
-      "input_per_1m": 0.375,
-      "output_per_1m": 1.875,
+      "input_per_1m": 0.75,
+      "output_per_1m": 3.75,
       "is_free": false,
       "description": "Gemini 3.8 Flash is Google's most intelligent Flash model with significant gains from 3.7 Flash across software engineering, agentic tasks, and multi-step reasoning."
     },
@@ -2144,8 +2144,8 @@
       "name": "Google: Gemma 3 4B",
       "short_name": "Gemma 3 4B",
       "context_length": 131072,
-      "input_per_1m": 0.05,
-      "output_per_1m": 0.1,
+      "input_per_1m": 0.04,
+      "output_per_1m": 0.05,
       "is_free": false,
       "description": "Gemma 3 introduces multimodality, supporting vision-language input and text outputs. It handles context windows up to 128k tokens, understands over 140 languages, and offers improved math, reasoning, and chat capabilities,..."
     },
@@ -2495,8 +2495,8 @@
       "name": "DeepSeek: DeepSeek V4.1 Flash",
       "short_name": "DeepSeek V4.1 Flash",
       "context_length": 1048576,
-      "input_per_1m": 0.05,
-      "output_per_1m": 0.24,
+      "input_per_1m": 0.13,
+      "output_per_1m": 0.59,
       "is_free": false,
       "description": "DeepSeek V4.1 Flash is a sparse mixture-of-experts model from DeepSeek, and the first built on the company's Causal Encoder-Decoder (CED) architecture. It activates 8B parameters on input and 16B on..."
     },
@@ -2872,8 +2872,8 @@
       "name": "Mistral: Mistral 5 Flash",
       "short_name": "Mistral 5 Flash",
       "context_length": 1048576,
-      "input_per_1m": 0.084,
-      "output_per_1m": 0.24,
+      "input_per_1m": 0.168,
+      "output_per_1m": 0.48,
       "is_free": false,
       "description": "Mistral 5 Flash aka NemoChonk is a frontier multimodal (text and image input) model from Mistral AI built for reasoning, coding, and agentic workloads. It offers a 1M-token context window..."
     },
@@ -2885,8 +2885,8 @@
       "name": "Mistral: Mistral 5 Nano",
       "short_name": "Mistral 5 Nano",
       "context_length": 1048576,
-      "input_per_1m": 0.042,
-      "output_per_1m": 0.12,
+      "input_per_1m": 0.084,
+      "output_per_1m": 0.24,
       "is_free": false,
       "description": "Mistral 5 Nano aka NemoChonk is a frontier multimodal (text and image input) model from Mistral AI built for reasoning, coding, and agentic workloads in latency-sensitive scenarios. It offers a..."
     },
@@ -3392,8 +3392,8 @@
       "name": "Qwen: Qwen3.5-27B",
       "short_name": "Qwen3.5-27B",
       "context_length": 262144,
-      "input_per_1m": 0.26,
-      "output_per_1m": 2.6,
+      "input_per_1m": 0.195,
+      "output_per_1m": 1.56,
       "is_free": false,
       "description": "The Qwen3.5 27B native vision-language Dense model incorporates a linear attention mechanism, delivering fast response times while balancing inference speed and performance. Its overall capabilities are comparable to those of..."
     },
@@ -3457,7 +3457,7 @@
       "name": "Qwen: Qwen3.6 27B",
       "short_name": "Qwen3.6 27B",
       "context_length": 262144,
-      "input_per_1m": 0.45,
+      "input_per_1m": 0.32,
       "output_per_1m": 3.2,
       "is_free": false,
       "description": "Qwen3.6 27B is a dense 27-billion-parameter language model from the Qwen Team at Alibaba, released in April 2026. It features hybrid multimodal capabilities \u2014 accepting text, image, and video inputs..."
@@ -3886,8 +3886,8 @@
       "name": "Amazon Ergo (batch)",
       "short_name": "Amazon Ergo (batch)",
       "context_length": 1048576,
-      "input_per_1m": 0.44,
-      "output_per_1m": 1.317,
+      "input_per_1m": 0.409,
+      "output_per_1m": 1.226,
       "is_free": false,
       "description": "Amazon Ergo is an open-weight agentic reasoning model built for enterprise agent and software development work. It is a mixture-of-experts transformer with 1.1T total and 55B active parameters. The weights..."
     },
@@ -4930,6 +4930,19 @@
       "output_per_1m": 0.6,
       "is_free": false,
       "description": "Ripple-65B-Preview by ricursiveAI, a 65B model with native tool calling, served in BF16."
+    },
+    {
+      "id": "river/river-1-base",
+      "slug": "river-river-1-base",
+      "provider_slug": "river",
+      "provider": "River",
+      "name": "River: River-1 Base",
+      "short_name": "River-1 Base",
+      "context_length": 1048576,
+      "input_per_1m": 0.5,
+      "output_per_1m": 2.5,
+      "is_free": false,
+      "description": "River-1 Base is a pretrained base model, not a chat or instruction-tuned model. It predicts the continuation of raw text or code, so it won't reliably answer questions or follow..."
     },
     {
       "id": "sakana/fugu-max",
